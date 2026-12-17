@@ -378,7 +378,7 @@ const App = () => {
 }, [artist, albumTitle]); 
 
     const scaleMx = 1000;
-    const rateArray = [];
+    const rateArray = [777];
     const ratingValue = !rateArray.length ? null : rateArray.reduce((sum, value) => sum + value, 0) / (rateArray.length * (scaleMx / 5));
 
   const fillPercentage = ratingValue !== null ? (ratingValue / 5) * 100 : 0;
