@@ -37,6 +37,22 @@ const CARD_COLOR_POINTS = [
   [4.5, 4],
 ];
 
+/** --- ШРИФТ МЕТАДАННЫХ РЕЛИЗА (как в FRESH PACK O'FLOW) --- **/
+
+// Inter: кириллица + латиница, капительное начертание через font-variant-caps
+const META_FONT_FAMILY = "'Inter', sans-serif";
+const META_TITLE_WEIGHT = 900;
+const META_ARTIST_WEIGHT = 500;
+const META_LETTER_SPACING = '0.04em';
+
+const getMetaTextStyle = (weight) => ({
+  fontFamily: META_FONT_FAMILY,
+  fontWeight: weight,
+  fontVariantCaps: 'small-caps',
+  fontSynthesis: 'small-caps',
+  letterSpacing: META_LETTER_SPACING,
+});
+
 /** --- UTILS --- **/
 
 /**
@@ -582,6 +598,17 @@ const App = () => {
     const handleDownload = React.useCallback(async () => {
   if (cardRef.current === null || !isPaletteReady) return;
   try {
+    // Дожидаемся загрузки шрифтов, чтобы в PNG не попал запасной шрифт
+    if (document.fonts?.load) {
+      await Promise.all([
+        document.fonts.load("900 1em 'Inter'", 'AaБб'),
+        document.fonts.load("500 1em 'Inter'", 'AaБб'),
+        document.fonts.load("900 1em 'Orbitron'", 'Aa'),
+        document.fonts.load("400 1em 'Share Tech Mono'", '0123456789'),
+      ]).catch(() => {});
+    }
+    if (document.fonts?.ready) await document.fonts.ready;
+
     const dataUrl = await htmlToImage.toPng(cardRef.current, {
       cacheBust: true,
       pixelRatio: 3,
@@ -610,14 +637,11 @@ const App = () => {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-neutral-200 p-4">
-      {/* Интеграция шрифтов Orbitron, Space Grotesk и Share Tech Mono */}
+      {/* Интеграция шрифтов Orbitron, Share Tech Mono и Inter (метаданные релиза) */}
       <style dangerouslySetInnerHTML={{__html: `
-        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Space+Grotesk:wght@400;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Inter:wght@500;900&display=swap');
         .font-orbitron {
           font-family: 'Orbitron', sans-serif;
-        }
-        .font-header {
-          font-family: 'Space Grotesk', sans-serif;
         }
         .font-mono {
           font-family: 'Share Tech Mono', monospace;
@@ -643,16 +667,22 @@ const App = () => {
 
       <div ref={cardRef} className="w-full max-w-[450px] aspect-square flex flex-col shadow-2xl overflow-hidden relative">
         {/* HEADER */}
-        <div className="h-[32px] flex items-center justify-between px-6 shrink-0 z-30 text-black"
+        <div className="h-[32px] flex items-center justify-between pr-6 shrink-0 z-30 text-black"
               style={{
                 borderBottom: `${(hexToHSL(hdLastStop).l < 20 && hexToHSL(ftStop1).l < 20 ? '1px solid #ffffff1a' : 'none')}`,
                 background: toGradient('to bottom', hdStops)
               }}>
-          <span className="font-orbitron text-[10px] tracking-[0.45em] text-black font-black uppercase"
-                style={{
-                  color: headerTypo
-                }}>GIANNIC REVIEW</span>
-          <div className="flex space-x-1">
+          {/* Блок от левого края карточки до первой точки: заголовок по центру */}
+          <div className="flex-1 flex items-center justify-center">
+            <span className="font-orbitron text-[10px] tracking-[0.45em] text-black font-black uppercase"
+                  style={{
+                    color: headerTypo,
+                    // компенсация хвостового интервала после последней буквы,
+                    // чтобы текст был по центру визуально
+                    paddingLeft: '0.45em'
+                  }}>GIANNIC REVIEW</span>
+          </div>
+          <div className="flex space-x-1 shrink-0">
             <div className="w-1.5 h-1.5 rounded-full" style={{background: '#0A3A4A'}}/>
         <div className="w-1.5 h-1.5 rounded-full bg-neutral-300" style={{background: interpolateColor(interpolateColor('#0A3A4A', '#F0F3F4', 0.5), interpolateColor(bgStops[0], bgStops[bgStops.length - 1], 0.5), 0.5)}}/>
             <div className="w-1.5 h-1.5 rounded-full border border-neutral-200" style={{background: '#F0F3F4'}}/>
@@ -718,15 +748,17 @@ const App = () => {
             </div>
           </div>
 
-          {/* Текстовая подложка */}
+          {/* Текстовая подложка: метаданные релиза (Inter, капительное начертание, как в FRESH PACK O'FLOW) */}
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-end pb-8 px-8 pointer-events-none text-center">
             <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/95 via-black/50 to-transparent backdrop-blur-[0.5px]" />
             
-            <h2 className="relative font-header text-xl md:text-2xl font-black text-white tracking-tighter uppercase leading-none drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]">
-              {albumTitle ? albumTitle : "ALBUN TITLE"}
+            <h2 className="relative w-full text-2xl text-white leading-tight break-words drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]"
+                style={getMetaTextStyle(META_TITLE_WEIGHT)}>
+              {albumTitle ? albumTitle : 'Album Title'}
             </h2>
-            <h3 className="relative font-mono text-[10px] md:text-[11px] font-bold text-white tracking-[0.5em] uppercase mt-1 opacity-80">
-              {artist ? artist : 'ARTIST NAME'}
+            <h3 className="relative w-full text-sm text-white leading-tight break-words mt-1 opacity-80"
+                style={getMetaTextStyle(META_ARTIST_WEIGHT)}>
+              {artist ? artist : 'Artist Name'}
             </h3>
           </div>
         </div>
