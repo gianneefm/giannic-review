@@ -24,18 +24,17 @@ const ACTIVE_TIER_COLORS = REGULAR_COLORS;
 
 const WAITING_COLOR = '#b0afac';
 
+// Порядок тиров от низшего к высшему
 const CARD_COLOR_ORDER = ['STOP', 'FLOP', 'MOP', 'POP', 'TOP'];
 
-const CARD_COLOR_POINTS = [
-  [0.5, 0],
-  [1, 0.5],
-  [1.75, 1],
-  [2.5, 1.5],
-  [3.125, 2],
-  [3.75, 2.5],
-  [4.125, 3],
-  [4.5, 4],
-];
+// Диапазоны оценок тиров (среднее по тиру = середина диапазона)
+const TIER_SCORE_RANGES = {
+  TOP: [4.5, 5],
+  POP: [3.75, 4.5],
+  MOP: [2.5, 3.75],
+  FLOP: [1, 2.5],
+  STOP: [0, 1],
+};
 
 /** --- ШРИФТ МЕТАДАННЫХ РЕЛИЗА (как в FRESH PACK O'FLOW) --- **/
 
@@ -165,7 +164,7 @@ const toGradient = (direction, stops) => {
     .join(', ')})`;
 };
 
-/** --- ЦВЕТ ОЦЕНКИ (как в карточках FRESH PACK O'FLOW) --- **/
+/** --- ЦВЕТ ОЦЕНКИ --- **/
 
 const getRankLabel = (score, isNA) => (
   isNA ? 'N/A'
@@ -176,20 +175,15 @@ const getRankLabel = (score, isNA) => (
             : 'STOP'
 );
 
+// Цвет тира: середина между bgColor и rowBgColor (как в карточках FRESH PACK O'FLOW)
 const getTierAccent = (tierColors) => (
   interpolateColor(tierColors.bgColor, tierColors.rowBgColor, 0.5)
 );
 
-const getDynamicColor = (score) => {
-  const points = CARD_COLOR_POINTS;
-  const s = Math.max(points[0][0], Math.min(points[points.length - 1][0], score));
-  const i = Math.max(1, points.findIndex(([x]) => s <= x));
-  const [x0, p0] = points[i - 1];
-  const [x1, p1] = points[i];
-  const position = p0 + (p1 - p0) * ((s - x0) / (x1 - x0));
-  const low = Math.floor(position);
-  const accent = (n) => getTierAccent(ACTIVE_TIER_COLORS[CARD_COLOR_ORDER[n]]);
-  return interpolateColor(accent(low), accent(Math.min(low + 1, 4)), position - low);
+// Среднее значение по тиру (середина его диапазона оценок)
+const getTierAverage = (label) => {
+  const [min, max] = TIER_SCORE_RANGES[label];
+  return (min + max) / 2;
 };
 
 // Максимальная из доступных насыщенность.
@@ -208,10 +202,34 @@ const getMaxTierSaturation = (colors) => {
 
 const MAX_RATING_SATURATION = getMaxTierSaturation(ACTIVE_TIER_COLORS);
 
-// Чистый цвет оценки: оттенок и яркость интерполированного цвета карточки,
-// насыщенность максимальная из доступных.
+// Цвет оценки (звезда, числовая и текстовая метки):
+// - оценка ниже среднего по тиру: смесь текущего и ПРЕДЫДУЩЕГО тира
+//   в отношении percentage % текущего / (100 - percentage) % предыдущего;
+// - оценка выше среднего: то же, но со СЛЕДУЮЩИМ тиром;
+// - оценка в точности равна среднему: чистый цвет текущего тира;
+// где percentage = ratingValue / 5 * 100.
+// Если соседнего тира нет (STOP ниже среднего, TOP выше среднего), цвет чистый.
+// К результату применяется максимальная из доступных насыщенность.
 const getRatingColor = (score) => {
-  const { h, l } = hexToHSL(getDynamicColor(score));
+  const value = clamp(score, 0, 5);
+  const label = getRankLabel(value, false);
+  const index = CARD_COLOR_ORDER.indexOf(label);
+  const accent = (i) => getTierAccent(ACTIVE_TIER_COLORS[CARD_COLOR_ORDER[i]]);
+
+  const current = accent(index);
+  const average = getTierAverage(label);
+  const percentage = (value / 5) * 100;
+
+  let mixed = current;
+  if (Math.abs(value - average) < 1e-9) {
+    mixed = current;
+  } else if (value < average && index > 0) {
+    mixed = interpolateColor(accent(index - 1), current, percentage / 100);
+  } else if (value > average && index < CARD_COLOR_ORDER.length - 1) {
+    mixed = interpolateColor(accent(index + 1), current, percentage / 100);
+  }
+
+  const { h, l } = hexToHSL(mixed);
   return hslToHex(h, MAX_RATING_SATURATION, l);
 };
 
@@ -631,7 +649,7 @@ const App = () => {
   const fillPercentage = ratingValue !== null ? (ratingValue / 5) * 100 : 0;
   const displayRating = ratingValue !== null ? ratingValue.toFixed(2).replace('.', ',') : null;
 
-  // Чистый интерполированный цвет оценки (общий для звезды, числа и названия тира)
+  // Цвет оценки (общий для звезды, числа и названия тира)
   const ratingColor = ratingValue !== null ? getRatingColor(ratingValue) : WAITING_COLOR;
   const tierLabel = ratingValue === null ? 'WAITING…' : getRankLabel(ratingValue, false);
 
